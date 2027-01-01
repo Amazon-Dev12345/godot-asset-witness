@@ -46,6 +46,26 @@ class WitnessTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "list:3:"):
                 witness.read_candidates(self.write("list", "# comment\nvalid.gd\n" + name))
 
+    def test_powershell_candidate_list_and_mixed_log_encodings(self):
+        path = "res://sprites/Å hero.png"
+        self.paths.write_text(path + "\n", encoding="utf-16")
+        message = f"Loading resource: {path}\r\n"
+        self.log.write_bytes((message * 2).encode("utf-16"))
+        other = self.write("other.log", message)
+        big_endian = self.root / "other-be.log"
+        big_endian.write_bytes(("\ufeff" + message).encode("utf-16-be"))
+        result = witness.analyze(witness.read_candidates(self.paths), [self.log, other, big_endian])
+        self.assertEqual(result["assets"], [
+            {"path": path, "counts": [2, 1, 1], "status": "load attempted"}
+        ])
+
+    def test_invalid_encodings_cannot_silently_hide_attempts(self):
+        for content in [b"bad\xffbytes", "Loading resource: res://hero.gd\n".encode("utf-16-le")]:
+            self.log.write_bytes(content)
+            with self.subTest(content=content), self.assertRaisesRegex(ValueError, "run.log: .*UTF-8"):
+                witness.analyze(["res://hero.gd"], [self.log])
+            self.cli("--candidates", self.paths, self.log, expected=2)
+
     def test_ansi_prefix_unicode_and_run_order(self):
         path = "res://sprites/Ã… hero.png"
         other = self.write("other.log", f"\ufeff[DEBUG] \x1b[32mLoading resource:\x1b[0m {path}\n"

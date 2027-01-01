@@ -4,6 +4,14 @@ Compare Godot playtests to see which resources the engine tried to load in each 
 
 ![Example report](docs/preview.png)
 
+PowerShell logs and candidate lists can use UTF-8 or UTF-16 with a byte order mark. Save unmarked UTF-16 files again with a BOM before importing.
+
+## Windows app
+
+[Download the Windows x64 ZIP](https://github.com/Amazon-Dev12345/godot-asset-witness/releases/latest/download/godot-asset-witness-windows-x64.zip), extract the whole folder and open `godot-asset-witness.exe`. No Python installation is needed. Select **Load example** or browse to your own files. Choose a destination and select **Create report** to open a new local report in your browser. The app creates a fresh folder each time. Use a TXT candidate list in the Windows app or use the command line for a project-wide scan.
+
+The Windows builds are unsigned. To build from a clean Git checkout on x64 Windows, install the project's Python dependencies and PyInstaller 6. Run `python build_windows.py` to produce the portable folder and ZIP in `dist/`.
+
 ## Try it in 30 seconds
 
 From the repository root, run this with Python 3.11 or newer. The bundled log excerpts from the demo need no Godot installation or Python packages.
@@ -25,7 +33,7 @@ python witness.py --candidates examples/candidates.txt red-run.log
 
 In Windows PowerShell 5.1, replace `> red-run.log 2>&1` with `2>&1 | Out-File -Encoding utf8 red-run.log` to ensure UTF-8 output.
 
-Change `red` to `gold` and the filename to `gold-run.log`. Pass both logs to Witness to compare the runs. Use UTF-8 for all logs and candidate lists.
+Change `red` to `gold` and the filename to `gold-run.log`. Pass both logs to Witness to compare the runs. Use UTF-8 or BOM-marked UTF-16.
 
 ## Check your project
 

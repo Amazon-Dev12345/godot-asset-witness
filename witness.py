@@ -1,6 +1,8 @@
 """Compare Godot verbose resource load attempts across playtest logs."""
 
 import argparse
+import codecs
+import io
 import json
 import os
 import re
@@ -22,17 +24,33 @@ EXTENSIONS = set("""
 """.split())
 
 
+def _read_lines(path):
+    """Stream UTF-8 or BOM-marked UTF-16, including Windows PowerShell output."""
+    with Path(path).open("rb") as stream:
+        prefix = stream.peek(2)[:2]
+        encoding = "utf-16" if prefix in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE) else "utf-8-sig"
+        with io.TextIOWrapper(stream, encoding=encoding) as source:
+            try:
+                for line in source:
+                    # ASCII in unmarked UTF-16 also decodes as UTF-8 with NULs.
+                    # It would otherwise look just like a log with no attempts.
+                    if "\0" in line:
+                        raise ValueError(f"{path}: unexpected NUL. Save as UTF-8 or UTF-16 with a BOM.")
+                    yield line
+            except UnicodeError as error:
+                raise ValueError(f"{path}: save as UTF-8 or UTF-16 with a BOM.") from error
+
+
 def read_candidates(path):
     paths = set()
-    with Path(path).open(encoding="utf-8-sig") as source:
-        for number, line in enumerate(source, 1):
-            name = line.strip()
-            if not name or name.startswith("#"):
-                continue
-            relative = name.removeprefix("res://").replace("\\", "/")
-            if ":" in relative or any(p in {"", ".", ".."} for p in relative.split("/")):
-                raise ValueError(f"{path}:{number}: invalid resource path {name!r}")
-            paths.add("res://" + relative)
+    for number, line in enumerate(_read_lines(path), 1):
+        name = line.strip()
+        if not name or name.startswith("#"):
+            continue
+        relative = name.removeprefix("res://").replace("\\", "/")
+        if ":" in relative or any(p in {"", ".", ".."} for p in relative.split("/")):
+            raise ValueError(f"{path}:{number}: invalid resource path {name!r}")
+        paths.add("res://" + relative)
     return sorted(paths)
 
 
@@ -64,13 +82,12 @@ def analyze(candidates, logs):
     runs = [str(log) for log in logs]
     counts = {name: [0] * len(runs) for name in sorted(set(candidates))}
     for index, log in enumerate(runs):
-        with Path(log).open(encoding="utf-8-sig") as source:
-            for line in source:
-                match = LOAD.search(ANSI.sub("", line))
-                if match:
-                    name = match[1].rstrip()
-                    if name in counts:
-                        counts[name][index] += 1
+        for line in _read_lines(log):
+            match = LOAD.search(ANSI.sub("", line))
+            if match:
+                name = match[1].rstrip()
+                if name in counts:
+                    counts[name][index] += 1
     assets = [
         {"path": name, "counts": values,
          "status": "load attempted" if any(values) else "unobserved"}
